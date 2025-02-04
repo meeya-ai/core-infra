@@ -1,0 +1,5 @@
+config:
+  env: dev
+  aws:
+    profile: "meeya-prod"
+    region: "us-east-1"

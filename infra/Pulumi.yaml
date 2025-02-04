@@ -1,0 +1,6 @@
+name: infra
+runtime: python
+description: "Core infrastructure for Meeya backend"
+
+vpc:
+    name: meeya

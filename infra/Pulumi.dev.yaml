@@ -1,0 +1,6 @@
+encryptionsalt: v1:zgOy0GFM2zo=:v1:Fsi9R/AynO6YMPx0:Xgh0HSQhPi4DRDHN1LHD/Z05CluKyg==
+config:
+  mq:instance-type: mq.t3.micro
+  mq:name: celery-rmq
+  vpn:saml_metadata_url:
+    secure: v1:QXgYubsQgpbjUzZl:d25HJhlex29srzC0530qDJ8qdD11BQDOMqx8NBbmM/bVXkNqffhG2j/y3KltmD7jmQZ9EvdqkgkB2fOcCretaWyYsJXFrhdxf8LjTrtksSU9jM6lbwEEOQ1+NCAOKCzAVdyCm8xsHRoA3wRsie7msQLaOSe9
