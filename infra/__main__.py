@@ -4,6 +4,7 @@ from cloudwatch import *
 from iam import *
 from mq import *
 from vpc import *
+from s3 import *
 
 __author__ = """Amrit Baveja"""
 __email__ = "amrit@meeya.ai"

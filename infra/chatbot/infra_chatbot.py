@@ -10,9 +10,9 @@ infra_chatbot = ChatbotComponent(
     slack_channel_id=config.require("infra_slack_channel_id"),
 )
 
-pulumi.export("infra_sns_topic_arn", infra_chatbot.function_topic.arn)
+pulumi.export("chatbot.infra_sns_topic_arn", infra_chatbot.function_topic.arn)
 pulumi.export(
-    "infra_slack_channel_url",
+    "chatbot.infra_slack_channel_url",
     pulumi.Output.concat(
         "https://console.aws.amazon.com/chatbot/home?region=",
         aws_config.require("region"),

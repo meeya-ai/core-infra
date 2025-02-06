@@ -4,8 +4,8 @@ from pulumi_aws import cloudwatch
 
 cloudwatch_config = pulumi.Config("cloudwatch")
 
-LOW_BILLING_ALARM_THRESHOLD = cloudwatch_config.get_float("low_billing_alarm_threshold") or 250.0
-HIGH_BILLING_ALARM_THRESHOLD = cloudwatch_config.get_float("high_billing_alarm_threshold") or 500.0
+LOW_BILLING_ALARM_THRESHOLD = cloudwatch_config.require_float("low_billing_alarm_threshold")
+HIGH_BILLING_ALARM_THRESHOLD = cloudwatch_config.require_float("high_billing_alarm_threshold")
 
 
 def make_monthly_billing_alarm(name: str, threshold: float) -> cloudwatch.MetricAlarm:
@@ -25,3 +25,6 @@ def make_monthly_billing_alarm(name: str, threshold: float) -> cloudwatch.Metric
 
 low_billing_alarm = make_monthly_billing_alarm("low", LOW_BILLING_ALARM_THRESHOLD)
 high_billing_alarm = make_monthly_billing_alarm("high", HIGH_BILLING_ALARM_THRESHOLD)
+
+pulumi.export("cloudwatch.low_billing_alarm_arn", low_billing_alarm.arn)
+pulumi.export("cloudwatch.high_billing_alarm_arn", high_billing_alarm.arn)

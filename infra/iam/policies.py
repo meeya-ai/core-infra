@@ -70,5 +70,5 @@ chatbot_policy = iam.Policy(
     ),
 )
 
-pulumi.export("container_instance_policy_arn", container_instance_policy.arn)
-pulumi.export("chatbot_policy_arn", chatbot_policy.arn)
+pulumi.export("iam.container_instance_policy_arn", container_instance_policy.arn)
+pulumi.export("iam.chatbot_policy_arn", chatbot_policy.arn)

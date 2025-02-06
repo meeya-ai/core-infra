@@ -56,5 +56,5 @@ chatbot_role_policy_attach = iam.RolePolicyAttachment(
     policy_arn=chatbot_policy.arn,
 )
 
-pulumi.export("container_instance_role_name", container_instance_role.name)
-pulumi.export("container_instance_role_arn", container_instance_role.arn)
+pulumi.export("iam.container_instance_role_name", container_instance_role.name)
+pulumi.export("iam.container_instance_role_arn", container_instance_role.arn)

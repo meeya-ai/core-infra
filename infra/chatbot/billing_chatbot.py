@@ -10,9 +10,9 @@ billing_chatbot = ChatbotComponent(
     slack_channel_id=config.require("billing_slack_channel_id"),
 )
 
-pulumi.export("billing_sns_topic_arn", billing_chatbot.function_topic.arn)
+pulumi.export("chatbot.billing_sns_topic_arn", billing_chatbot.function_topic.arn)
 pulumi.export(
-    "billing_slack_channel_url",
+    "chatbot.billing_slack_channel_url",
     pulumi.Output.concat(
         "https://console.aws.amazon.com/chatbot/home?region=",
         aws_config.require("region"),

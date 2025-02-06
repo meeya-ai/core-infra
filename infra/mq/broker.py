@@ -7,18 +7,19 @@ from vpc import private_subnets, vpc
 
 # Read MQ-specific configuration from the "mq" namespace.
 config = pulumi.Config("mq")
-name = config.get("name") or "rabbitmq"
-instance_type = config.require("instance-type")  # e.g., "mq.t3.micro"
+NAME = config.get("name") or "rabbitmq"
+INSTANCE_TYPE = config.require("instance-type")  # e.g., "mq.t3.micro"
+RABBITMQ_VERSION = config.get("rabbitmq-version") or "3.13"
 
 # Allow the user to choose cluster mode via configuration.
 # By default, cluster mode is disabled (i.e. SINGLE_INSTANCE).
-enable_cluster_mode = config.get_bool("enable-cluster-mode") or False
+ENABLE_CLUSTER_MODE = config.get_bool("enable-cluster-mode") or False
 
 # Set the deployment mode based on the flag.
-deployment_mode = "CLUSTER_MULTI_AZ" if enable_cluster_mode else "SINGLE_INSTANCE"
+DEPLOYMENT_MODE = "CLUSTER_MULTI_AZ" if ENABLE_CLUSTER_MODE else "SINGLE_INSTANCE"
 
 broker_sg = aws.ec2.SecurityGroup(
-    f"{name}-broker-sg",
+    f"{NAME}-broker-sg",
     description="Security group for RabbitMQ broker (allow AMQP over TLS on port 5671)",
     vpc_id=vpc.id,
     ingress=[
@@ -41,7 +42,7 @@ broker_sg = aws.ec2.SecurityGroup(
 
 # Generate a random, complex password for the RabbitMQ user "meeya-dev"
 broker_password = random.RandomPassword(
-    f"{name}-broker-password",
+    f"{NAME}-broker-password",
     length=16,
     special=True,
     # Allowed special characters (exclude commas, colons, equals, etc.)
@@ -54,16 +55,16 @@ broker_password = random.RandomPassword(
 
 # Create the Amazon MQ for RabbitMQ broker.
 rabbitmq_broker = aws.mq.Broker(
-    f"{name}-broker",
-    broker_name=name,
+    f"{NAME}-broker",
+    broker_name=NAME,
     engine_type="RabbitMQ",
-    engine_version="3.11.11",  # Specify a supported RabbitMQ engine version
-    host_instance_type=instance_type,  # Read from config (e.g., mq.t3.micro)
+    engine_version=RABBITMQ_VERSION,  # Specify a supported RabbitMQ engine version
+    host_instance_type=INSTANCE_TYPE,  # Read from config (e.g., mq.t3.micro)
     security_groups=[broker_sg.id],
     # Deploy the broker into the private subnets (extracted from the VPC module)
-    subnet_ids=[s.id for s in private_subnets],
+    subnet_ids=[private_subnets[0].id],
     publicly_accessible=False,  # Broker is not accessible from the public internet
-    deployment_mode=deployment_mode,  # SINGLE_INSTANCE or CLUSTER_MULTI_AZ based on config
+    deployment_mode=DEPLOYMENT_MODE,  # SINGLE_INSTANCE or CLUSTER_MULTI_AZ based on config
     auto_minor_version_upgrade=True,  # Allow automatic minor engine upgrades
     users=[
         aws.mq.BrokerUserArgs(
@@ -86,4 +87,4 @@ pulumi.export("mq.broker_arn", rabbitmq_broker.arn)
 pulumi.export("mq.amqp_endpoint", amqp_endpoint)
 pulumi.export("mq.broker_username", "meeya-dev")
 pulumi.export("mq.broker_password", pulumi.Output.secret(broker_password.result))
-pulumi.export("mq.deployment_mode", deployment_mode)
+pulumi.export("mq.deployment_mode", DEPLOYMENT_MODE)
