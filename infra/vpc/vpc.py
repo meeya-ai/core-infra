@@ -1,6 +1,9 @@
+import ipaddress
+
 import pulumi
 import pulumi_aws as aws
 from pulumi_aws import ec2
+from vpc.utils import get_provided_dns_ip
 
 config = pulumi.Config("vpc")
 env = config.get("env") or pulumi.get_stack()
@@ -9,6 +12,8 @@ VPC_NAME = config.get("name") or "vpc"
 VPC_CIDR = config.get("cidr") or "10.0.0.0/16"
 PUBLIC_SUBNET_CIDR = ["10.0.1.0/24", "10.0.2.0/24"]
 PRIVATE_SUBNET_CIDR = ["10.0.3.0/24", "10.0.4.0/24"]
+
+VPC_DNS_RESOLVER_IP = get_provided_dns_ip(VPC_CIDR)
 
 # Create base VPC
 vpc = ec2.Vpc(
@@ -87,7 +92,7 @@ for idx, priv_subnet in enumerate(private_subnets):
     )
 
 nat_eip = ec2.Eip(f"{VPC_NAME}-nat-eip", domain="vpc", tags={"Name": f"{VPC_NAME}-nat-eip"})
-# Create a single NAT Gateway in the first public subnet
+
 nat_gw = ec2.NatGateway(
     f"{VPC_NAME}-nat-gateway",
     allocation_id=nat_eip.id,
@@ -95,7 +100,6 @@ nat_gw = ec2.NatGateway(
     tags={"Name": f"{VPC_NAME}-natgw"},
 )
 
-# Once NAT is ready, add a default route in private route table pointing to this NAT
 nat_route = ec2.Route(
     f"{VPC_NAME}-private-default-route",
     route_table_id=private_rt.id,
@@ -103,6 +107,7 @@ nat_route = ec2.Route(
     nat_gateway_id=nat_gw.id,
 )
 
+pulumi.export("vpc.dns_resolver_ip", VPC_DNS_RESOLVER_IP)
 pulumi.export("vpc.vpc_id", vpc.id)
 pulumi.export("vpc.public_subnet_ids", [pub.id for pub in public_subnets])
 pulumi.export("vpc.private_subnet_ids", [priv.id for priv in private_subnets])

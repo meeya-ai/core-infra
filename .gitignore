@@ -111,4 +111,4 @@ site/
 # vscode extension - local history
 .history/
 
-infra/certs
+infra/certs/certs

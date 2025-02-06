@@ -6,7 +6,8 @@ from pulumi_aws import sns
 
 class ChatbotComponent(ComponentResource):
     """
-    ChatbotComponent is a Pulumi component that creates an AWS Chatbot Slack channel configuration."""
+    ChatbotComponent is a Pulumi component that creates an AWS Chatbot Slack channel configuration.
+    """
 
     def __init__(
         self, function_name: str, slack_workspace_id: str, slack_channel_id: str, opts=None

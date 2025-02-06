@@ -1,8 +1,10 @@
 import pulumi
 import pulumi_aws as aws
-import requests
 from pulumi_aws import acm, iam
-from vpc import VPC_NAME, private_subnets, vpc
+from s3 import keys_bucket
+
+from vpc import VPC_DNS_RESOLVER_IP, VPC_NAME, private_subnets, vpc
+from vpc.utils import fetch_saml_metadata
 
 # Read configuration values
 config = pulumi.Config("vpn")
@@ -15,43 +17,38 @@ VPN_SELF_SERVICE_SAML_METADATA_URL = config.require_secret("self_service_saml_me
 
 CLIENT_CIDR_BLOCK = config.get("client_cidr_block") or "172.16.0.0/22"
 
-
-def fetch_metadata(url: str) -> str:
-    print(f"Fetching SAML metadata from {url}")
-    response = requests.get(url)
-    response.raise_for_status()
-    return response.text
-
-
 # Retrieve certificate values from config
-server_cert_body = config.require("server_cert_body")
-server_cert_private_key = config.require_secret("server_cert_private_key")
-server_cert_chain = config.get("server_cert_chain") or server_cert_body
+SERVER_CERT_BODY = config.require("server_cert_body")
+SERVER_CERT_PRIVATE_KEY = config.require_secret("server_cert_private_key")
+SERVER_CERT_CHAIN = config.require("server_cert_chain")
 
 # Import the server certificate into ACM
 server_cert = acm.Certificate(
     "vpn-server-cert-acm",
-    certificate_body=server_cert_body,
-    private_key=server_cert_private_key,
-    certificate_chain=server_cert_chain,
+    certificate_body=SERVER_CERT_BODY,
+    private_key=SERVER_CERT_PRIVATE_KEY,
+    certificate_chain=SERVER_CERT_CHAIN,
     tags={"Name": f"{VPC_NAME}-vpn-server-cert"},
 )
 
 # Fetch the SAML metadata document from the secret URL
-saml_metadata_auth = VPN_SAML_METADATA_URL.apply(lambda url: fetch_metadata(url))
-saml_metadata_self_service = VPN_SELF_SERVICE_SAML_METADATA_URL.apply(lambda url: fetch_metadata(url))
+saml_metadata_auth = VPN_SAML_METADATA_URL.apply(
+    lambda url: fetch_saml_metadata(url)
+)
+
+saml_metadata_self_service = VPN_SELF_SERVICE_SAML_METADATA_URL.apply(
+    lambda url: fetch_saml_metadata(url)
+)
 
 # Create an IAM SAML Provider using the fetched metadata
 sso_idp = iam.SamlProvider(
-    "vpn-saml-provider",
-    saml_metadata_document=saml_metadata_auth,
-    name=f"{VPC_NAME}-clientvpn-sso"
+    "vpn-saml-provider", saml_metadata_document=saml_metadata_auth, name=f"{VPC_NAME}-clientvpn-sso"
 )
 
 self_service_idp = iam.SamlProvider(
     "vpn-self-service-saml-provider",
     saml_metadata_document=saml_metadata_self_service,
-    name=f"{VPC_NAME}-clientvpn-self-service-sso"
+    name=f"{VPC_NAME}-clientvpn-self-service-sso",
 )
 
 # Create a security group for the Client VPN endpoint
@@ -94,7 +91,7 @@ vpn_log_stream = aws.cloudwatch.LogStream(
 # Create the Client VPN endpoint
 client_vpn = aws.ec2clientvpn.Endpoint(
     "client-vpn-endpoint",
-    description=f"{env.capitalize()} Client VPN with SSO and mutual authentication",
+    description=f"{env.capitalize()} Client VPN with SSO and federated authentication",
     server_certificate_arn=server_cert.arn,
     client_cidr_block=CLIENT_CIDR_BLOCK,
     connection_log_options=aws.ec2clientvpn.EndpointConnectionLogOptionsArgs(
@@ -103,7 +100,7 @@ client_vpn = aws.ec2clientvpn.Endpoint(
         cloudwatch_log_stream=vpn_log_stream.name,
     ),
     dns_servers=[
-        "1.1.1.1",
+        VPC_DNS_RESOLVER_IP,
     ],
     self_service_portal="enabled",
     authentication_options=[
@@ -136,6 +133,16 @@ vpn_auth_rule = aws.ec2clientvpn.AuthorizationRule(
     target_network_cidr=vpc.cidr_block,
     authorize_all_groups=True,
     description="Authorize all SSO users to access the VPC",
+)
+
+# Upload the CA to S3
+bucket_object = aws.s3.BucketObject(
+    "vpn-ca-crt",
+    key="vpn/ca.crt",  # Store the CA certificate under "vpn/ca.crt
+    bucket=keys_bucket.id,
+    source=pulumi.FileAsset(f"certs/certs/{env}/ca.crt"),
+    content_type="application/x-x509-ca-cert",
+    server_side_encryption="AES256"
 )
 
 # Export the Client VPN endpoint ID

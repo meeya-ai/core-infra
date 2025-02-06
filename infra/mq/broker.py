@@ -3,7 +3,7 @@ import pulumi_aws as aws
 import pulumi_random as random
 
 # Import VPC and subnet resources from the provided VPC file
-from vpc import private_subnets, vpc
+from vpc import PRIVATE_SUBNET_CIDR, private_subnets, vpc
 
 # Read MQ-specific configuration from the "mq" namespace.
 config = pulumi.Config("mq")
@@ -18,26 +18,31 @@ ENABLE_CLUSTER_MODE = config.get_bool("enable-cluster-mode") or False
 # Set the deployment mode based on the flag.
 DEPLOYMENT_MODE = "CLUSTER_MULTI_AZ" if ENABLE_CLUSTER_MODE else "SINGLE_INSTANCE"
 
-broker_sg = aws.ec2.SecurityGroup(
-    f"{NAME}-broker-sg",
-    description="Security group for RabbitMQ broker (allow AMQP over TLS on port 5671)",
+mq_security_group = aws.ec2.SecurityGroup(
+    "mq-security-group",
     vpc_id=vpc.id,
     ingress=[
-        aws.ec2.SecurityGroupIngressArgs(
-            protocol="tcp",
-            from_port=5671,
-            to_port=5671,
-            cidr_blocks=[vpc.cidr_block],  # restrict access to within the VPC
-        )
+        # Allow traffic from both private subnets
+        {
+            "protocol": "-1",  # All traffic
+            "from_port": 0,
+            "to_port": 0,
+            "cidr_blocks": PRIVATE_SUBNET_CIDR,  # ["10.0.3.0/24", "10.0.4.0/24"]
+            "description": "Allow all traffic from private subnets"
+        }
     ],
     egress=[
-        aws.ec2.SecurityGroupEgressArgs(
-            protocol="-1",
-            from_port=0,
-            to_port=0,
-            cidr_blocks=["0.0.0.0/0"],
-        )
+        {
+            "protocol": "-1",
+            "from_port": 0,
+            "to_port": 0,
+            "cidr_blocks": ["0.0.0.0/0"],
+            "description": "Allow all outbound traffic"
+        }
     ],
+    tags={
+        "Name": f"{NAME}-mq-security-group"
+    }
 )
 
 # Generate a random, complex password for the RabbitMQ user "meeya-dev"
@@ -60,7 +65,7 @@ rabbitmq_broker = aws.mq.Broker(
     engine_type="RabbitMQ",
     engine_version=RABBITMQ_VERSION,  # Specify a supported RabbitMQ engine version
     host_instance_type=INSTANCE_TYPE,  # Read from config (e.g., mq.t3.micro)
-    security_groups=[broker_sg.id],
+    security_groups=[mq_security_group.id],
     # Deploy the broker into the private subnets (extracted from the VPC module)
     subnet_ids=[private_subnets[0].id],
     publicly_accessible=False,  # Broker is not accessible from the public internet
@@ -76,15 +81,14 @@ rabbitmq_broker = aws.mq.Broker(
 # Export the AMQP endpoint from the broker.
 # The endpoint is found within the broker's instances; we select the first endpoint.
 amqp_endpoint = rabbitmq_broker.instances.apply(
-    lambda instances: instances[0]["endpoints"][0]
-    if instances and instances[0]["endpoints"]
-    else None
+    lambda instances: (
+        instances[0]["endpoints"][0] if instances and instances[0]["endpoints"] else None
+    )
 )
 
-# Export outputs:
 pulumi.export("mq.broker_id", rabbitmq_broker.id)
 pulumi.export("mq.broker_arn", rabbitmq_broker.arn)
-pulumi.export("mq.amqp_endpoint", amqp_endpoint)
+pulumi.export("mq.amqp_endpoint", pulumi.Output.secret(amqp_endpoint))
 pulumi.export("mq.broker_username", "meeya-dev")
 pulumi.export("mq.broker_password", pulumi.Output.secret(broker_password.result))
 pulumi.export("mq.deployment_mode", DEPLOYMENT_MODE)
